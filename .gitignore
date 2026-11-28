@@ -15,3 +15,10 @@ dist/
 *.pt
 *.safetensors
 *.parquet
+
+# Local agent and editor metadata; not part of the project.
+CLAUDE.md
+.claude/
+paseo.json
+._*
+!data/excluded_problems.txt

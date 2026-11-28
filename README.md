@@ -4,17 +4,28 @@ Entry and technical report for the [NeurIPS 2026 AIMO Interpretability Challenge
 ([Codabench](https://www.codabench.org/competitions/16180/)). The task is to predict, per
 problem-model pair, whether the model solves the problem robustly or relies on a spurious pattern.
 
-Report: [`report/report.pdf`](report/report.pdf), *Prompt Probes Read Solve Rate, Not Robustness:
-Negative Results from the AIMO Interpretability Challenge (Small Models Track)*.
+Report (camera-ready, NeurIPS 2026 AIMO Interpretability Challenge workshop):
+[`report/report_camera_ready.pdf`](report/report_camera_ready.pdf), *Prompt Probes Read Solve Rate, Not
+Robustness: Negative Results from the AIMO Interpretability Challenge*. Source: `report/main.tex`.
 
 ## Results in one table
 
-| Method | Our balanced labels | Official 34 rows | Codabench val (14) |
+Cross-validated numbers use the 102 leakage-free problems: AIME 2024-2026 are excluded per the
+organizers' leakage advice of 2026-10-09 (list in `data/excluded_problems.txt`). The blend's earlier
+0.63 on mixed problems over the full 150-problem pool does not survive this exclusion.
+
+| Method | Our labels, mixed problems (73 rows) | Official 34 rows | Codabench val (14) |
 |---|---|---|---|
-| always-true | 0.50 | 0.68 (balanced 0.50) | 0.50 |
-| shared prompt probe (`submissions/layer-probe`) | 0.58 (mixed problems) | CV up to 0.78 | 0.643 |
-| self-probe blend (`submissions/self-probe`, **final**) | 0.63 mixed, 0.42-0.49 within-model | trained on these rows | 0.643 |
-| test-time counterfactual (`submissions/counterfactual`) | 0.64-0.66 | 0.38 (balanced 0.48) | 0.50 |
+| per-model majority / always-true | 0.55 | 0.68 | 0.50 |
+| shared prompt probe (`submissions/layer-probe`) | 0.58 | CV up to 0.78 (class-balanced) | 0.643 |
+| self-probe blend v1 (`submissions/self-probe`, nominated; trained on all 150 problems) | 0.47-0.54 | trained on these rows | 0.643 |
+| self-probe blend v2 (`submissions/self-probe-v2`, nominated; leakage-free) | 0.47-0.54 | trained on these rows | 0.571 |
+| black-box ablation (`submissions/self-probe-blackbox`, text features instead of hidden state) | see report Table 2 | trained on these rows | 0.500 |
+| test-time counterfactual (`submissions/counterfactual`) | 0.67-0.69 (held-out halves) | 0.38 (class-balanced 0.48) | 0.50 |
+
+Prompt hidden states predict a model's solve rate (r = 0.70-0.74) but not its robustness, and the
+other two models' solve rates predict it about as well (r = 0.72-0.85), so most of that signal is
+shared problem difficulty.
 
 Details and caveats: `experiments/01-layer-probe`, `02-self-labels`, `03-counterfactual` (each has a
 `RESULTS.md`). Every upload is logged in `docs/submissions.md`.
