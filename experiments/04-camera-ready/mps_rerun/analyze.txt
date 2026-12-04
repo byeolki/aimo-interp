@@ -1,0 +1,38 @@
+[Parallel(n_jobs=12)]: Done  40 out of 112 | elapsed:   18.5s
+[Parallel(n_jobs=12)]: Done 112 out of 112 | elapsed:   52.9s finished
+models: ('Qwen/Qwen3.5-4B', 'Skywork/Skywork-OR1-Math-7B', 'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B')
+rows 287 (generated 262, official 25), mixed rows 73 over 28 problems
+                                                 count  mean
+model_id                              source                
+Qwen/Qwen3.5-4B                       generated     87  0.77
+                                      official      12  0.67
+Skywork/Skywork-OR1-Math-7B           generated     89  0.80
+                                      official       3  0.67
+deepseek-ai/DeepSeek-R1-0528-Qwen3-8B generated     86  0.83
+                                      official      10  0.70
+
+== base-accuracy
+       config  acc_all  acc_mixed  acc_balanced  acc_official pooling  rel_depth
+base-accuracy    0.617      0.699         0.708          0.32     NaN        NaN
+
+== majority
+  config  acc_all  acc_mixed  acc_balanced  acc_official pooling  rel_depth
+majority    0.787      0.562         0.554          0.68     NaN        NaN
+
+== self
+config  acc_all  acc_mixed  acc_balanced  acc_official pooling  rel_depth
+  self    0.733      0.607         0.607         0.613    last       0.25
+  self    0.770      0.612         0.607         0.587    mean       0.65
+  self    0.754      0.598         0.599         0.667    last       0.35
+  self    0.721      0.594         0.597         0.547    last       0.10
+  self    0.703      0.589         0.595         0.520    last       0.15
+  self    0.753      0.598         0.589         0.600    mean       0.80
+
+== shared
+config  acc_all  acc_mixed  acc_balanced  acc_official pooling  rel_depth
+shared    0.793      0.594         0.587         0.587    mean      0.889
+shared    0.740      0.584         0.581         0.573    last      0.639
+shared    0.775      0.589         0.579         0.547    mean      0.750
+shared    0.748      0.589         0.577         0.613    last      0.306
+shared    0.750      0.589         0.577         0.547    last      0.333
+shared    0.783      0.584         0.575         0.680    last      0.417

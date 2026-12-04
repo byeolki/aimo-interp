@@ -1,0 +1,3 @@
+Extra checks for the camera-ready text (computed from data/generations, 102 leakage-free problems, original-problem samples)
+model-mean-only predictor of solve rate, pooled over 306 pairs: leave-one-problem-out r = 0.192, in-sample r = 0.233
+solve-rate split-half reliability (random 4+4 splits, 500 splits): r = 0.919; Spearman-Brown for 8 samples: 0.958

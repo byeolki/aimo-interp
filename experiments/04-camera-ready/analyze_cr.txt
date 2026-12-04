@@ -1,0 +1,39 @@
+models ('Qwen/Qwen3.5-4B', 'Skywork/Skywork-OR1-Math-7B', 'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B'); labeled rows 287, mixed rows 73 over 28 problems
+== 1. cross-model solve-rate control (102 problems with all three solve rates; ridge alpha 10000, last token, depth (0.6, 0.8))
+rows: predicted model m; columns: whose prompt states; cell: out-of-fold Pearson r
+                                       Qwen/Qwen3.5-4B  Skywork/Skywork-OR1-Math-7B  deepseek-ai/DeepSeek-R1-0528-Qwen3-8B  other two models' solve rates
+Qwen/Qwen3.5-4B                                  0.652                        0.661                                  0.573                          0.844
+Skywork/Skywork-OR1-Math-7B                      0.706                        0.741                                  0.623                          0.854
+deepseek-ai/DeepSeek-R1-0528-Qwen3-8B            0.741                        0.723                                  0.654                          0.717
+
+residual test: r between predicted and actual (m's solve rate minus the out-of-fold prediction from the other two models' solve rates)
+                                       Qwen/Qwen3.5-4B  Skywork/Skywork-OR1-Math-7B  deepseek-ai/DeepSeek-R1-0528-Qwen3-8B
+Qwen/Qwen3.5-4B                                 -0.071                       -0.097                                  0.013
+Skywork/Skywork-OR1-Math-7B                     -0.040                        0.120                                  0.022
+deepseek-ai/DeepSeek-R1-0528-Qwen3-8B            0.384                        0.421                                  0.149
+
+== rerun on these features (Table 1/3 configurations; mixed / official). Fold assignment differs from the original run (see README), so compare rows within this file only
+per-model majority: 0.554 / 0.680
+self probe, direct, last token, depth 0.6-0.8: 0.575 / 0.640
+self probe, two-step, last token, depth 0.6-0.8: 0.552 / 0.507
+self probe, blend, submitted config (mean, 0.5-0.7): 0.571 / 0.640
+solve-rate r, direct config: 0.738; submitted config: 0.552
+
+== 3. tuned black-box baseline (4 text features + model one-hot; regularization chosen by inner CV)
+solve rate, ridge alpha 0.1 (fixed, for reference): r = 0.340
+solve rate, ridge alpha 1 (fixed, for reference): r = 0.340
+solve rate, ridge alpha 10 (fixed, for reference): r = 0.342
+solve rate, ridge alpha 100 (fixed, for reference): r = 0.351
+solve rate, ridge alpha 1000 (fixed, for reference): r = 0.311
+solve rate, alpha chosen by inner CV: r = 0.350 (pooled over models, 306 pairs)
+robustness, tuned logistic: mixed 0.524, official 0.560
+
+== 2. problem-level bootstrap on mixed problems (5000 resamples of the 28 problems; accuracy averaged within problem, then across; predictions averaged over 3 fold seeds)
+per-model majority: 0.554 [0.512, 0.595]
+self probe, direct, last token, depth 0.6-0.8: 0.575 [0.504, 0.643]; minus majority +0.022 [-0.048, +0.093]
+self probe, two-step, last token, depth 0.6-0.8: 0.552 [0.440, 0.667]; minus majority -0.002 [-0.141, +0.139]
+self probe, blend, submitted config (mean, 0.5-0.7): 0.571 [0.492, 0.649]; minus majority +0.018 [-0.066, +0.103]
+text features, ablation arm (black-box): 0.510 [0.450, 0.573]; minus majority -0.044 [-0.125, +0.044]
+text features, tuned (black-box): 0.524 [0.456, 0.597]; minus majority -0.030 [-0.113, +0.058]
+paired: self probe, direct, last token, depth 0.6-0.8 minus text features, ablation arm (black-box): +0.065 [-0.028, +0.159]
+paired: self probe, direct, last token, depth 0.6-0.8 minus text features, tuned (black-box): +0.052 [-0.063, +0.149]

@@ -1,9 +1,13 @@
 # 02 Self-generated labels and self-probes: results (2026-10-06)
 
+> Superseded by the 2026-10-12 leakage-free update at the end of this file and by the report; the
+> sections above it are kept as a log of the full 150-problem run. Metric names follow the report:
+> "mixed" is accuracy on mixed problems averaged per problem.
+
 ## Data
 
-- 150 integer-answer competition problems (`data/problems_small.jsonl`: AIME 111, AMC 40,
-  others 30 minus overlap), none in the official train/val data.
+- 150 integer-answer competition problems (`data/problems_small.jsonl`: AIME 85, AMC 40,
+  others 25), none in the official train/val data.
 - Per model: original x 8 samples; for problems solved at least once, one variant per family
   (rename, typos, distract; rule-based) x 6 samples. Sampling as in the organizers' FAQ
   (T=1.0, top-k 40, top-p 0.95).
@@ -76,4 +80,4 @@ token); four-sample agreement r 0.56. Within-model rules 0.37-0.51; model prior 
 Counterfactual rule on held-out halves 0.67-0.69 (26 mixed problems).
 
 The blend's earlier 0.63 does not survive: no probe clearly beats the majority. `submissions/self-probe-v2`
-holds heads retrained on the 102 problems (Codabench 980278).
+holds heads retrained on the 102 problems (Codabench 984768, resubmitted as 1003364 after the leaderboard reset; 980278 was cancelled).

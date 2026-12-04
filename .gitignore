@@ -22,3 +22,4 @@ CLAUDE.md
 paseo.json
 ._*
 !data/excluded_problems.txt
+!data/labels.jsonl

@@ -3,7 +3,7 @@
 
 Every problem goes through every small-track model, so the analysis can compare a
 model's own representation against a shared encoder. Writes one npz per model to
-runs/features/. Run on a GPU host after `uv run scripts/fetch_labels.py`.
+runs/features/. Run on a GPU host after `uv run scripts/pin_labels.py`.
 """
 
 import argparse

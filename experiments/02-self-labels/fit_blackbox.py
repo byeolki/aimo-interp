@@ -12,7 +12,9 @@ Standard library only so the result can be checked without numpy/sklearn: logist
 regression is solved exactly with Newton's method on sklearn's objective
 (0.5*|w|^2 + C * sum(weight * logloss), unpenalized intercept), and folds follow
 sklearn's GroupKFold assignment (largest groups first into the lightest fold).
-Requires data/labels.jsonl from scripts/fetch_labels.py.
+Requires data/labels.jsonl. The submitted heads (2026-10-30) were fit on the live labels from
+scripts/fetch_labels.py, which then had 12 official Skywork rows (144 training rows); the pinned
+labels from scripts/pin_labels.py give 135 Skywork rows, as for the submitted white-box head.
 """
 
 import json

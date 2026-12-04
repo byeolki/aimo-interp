@@ -9,6 +9,6 @@ export PATH="$HOME/.local/bin:$PATH"
 unset VIRTUAL_ENV
 mkdir -p runs/01-layer-probe
 
-uv run scripts/fetch_labels.py
+uv run scripts/pin_labels.py
 uv run experiments/01-layer-probe/extract.py
 uv run experiments/01-layer-probe/analyze.py

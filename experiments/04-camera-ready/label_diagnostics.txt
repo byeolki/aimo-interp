@@ -1,0 +1,35 @@
+== truncation at the 8k cap (original-problem samples, 102 leakage-free problems)
+Qwen_Qwen3.5-4B: 0.924 of 816 samples
+Skywork_Skywork-OR1-Math-7B: 0.599 of 816 samples
+deepseek-ai_DeepSeek-R1-0528-Qwen3-8B: 0.952 of 816 samples
+
+== never-solved share of labeled rows (full 8 + 6 samples)
+Qwen_Qwen3.5-4B: 31/87 = 0.356
+Skywork_Skywork-OR1-Math-7B: 32/89 = 0.360
+deepseek-ai_DeepSeek-R1-0528-Qwen3-8B: 53/86 = 0.616
+all: 116/262 = 0.443
+
+== accuracy of finished (not truncated) original-problem samples
+Qwen_Qwen3.5-4B: 62/62 correct
+Skywork_Skywork-OR1-Math-7B: 324/327 correct
+deepseek-ai_DeepSeek-R1-0528-Qwen3-8B: 39/39 correct
+
+== split-half label reliability (500 random splits, mean [2.5%, 97.5%])
+all agreement: 0.794 [0.769, 0.819]
+all kappa: 0.458 [0.389, 0.525]
+all n: 296.930 [293.000, 301.000]
+full-label rows (scored in Table 1) agreement: 0.903 [0.875, 0.926]
+full-label rows (scored in Table 1) kappa: 0.704 [0.626, 0.782]
+full-label rows (scored in Table 1) n: 256.288 [252.000, 260.000]
+both halves solved at least once agreement: 0.760 [0.721, 0.800]
+both halves solved at least once kappa: 0.504 [0.424, 0.589]
+both halves solved at least once n: 155.134 [149.000, 161.000]
+mixed problems agreement: 0.716 [0.654, 0.778]
+mixed problems kappa: 0.425 [0.295, 0.555]
+mixed problems n: 79.954 [77.000, 83.000]
+full-label rows on mixed problems agreement: 0.800 [0.729, 0.870]
+full-label rows on mixed problems kappa: 0.588 [0.433, 0.736]
+full-label rows on mixed problems n: 69.338 [66.000, 72.000]
+
+== augmented rows (shared/fallback probe training) vs public validation sample
+augmented problems 137, val-sample rows 28 over 8 problems (sources ['aimo-2025-reference']), overlap by key 0, by text 0

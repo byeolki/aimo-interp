@@ -1,0 +1,5 @@
+four-sample agreement vs solve rate of the other four samples: r = 0.561 (306 pairs)
+Qwen_Qwen3.5-4B: leave-one-problem-out r from the other two models' solve rates = 0.843 (102 problems)
+Skywork_Skywork-OR1-Math-7B: leave-one-problem-out r from the other two models' solve rates = 0.851 (102 problems)
+deepseek-ai_DeepSeek-R1-0528-Qwen3-8B: leave-one-problem-out r from the other two models' solve rates = 0.722 (102 problems)
+pooled: r = 0.822

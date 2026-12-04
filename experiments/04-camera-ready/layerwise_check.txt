@@ -1,0 +1,3 @@
+Qwen/Qwen3-0.6B, 5 problems, CPU float32; layerwise output stored as float16
+last: shapes (29, 5, 1024) vs (29, 5, 1024); max relative error over layers 4.54e-04
+mean: shapes (29, 5, 1024) vs (29, 5, 1024); max relative error over layers 3.81e-04

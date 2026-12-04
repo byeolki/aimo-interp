@@ -1,0 +1,35 @@
+[Parallel(n_jobs=12)]: Done 30 out of 30 | elapsed:   22.3s finished
+models ('Qwen/Qwen3.5-4B', 'Skywork/Skywork-OR1-Math-7B', 'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B'); labeled rows 287, mixed 73; solve-rate rows 306
+
+== blend
+config    band pooling   alpha  base_corr  acc_all  acc_mixed  acc_balanced  acc_official
+ blend 0.6-0.8    last   100.0      0.725    0.710      0.571         0.577         0.560
+ blend 0.8-1.0    last   100.0      0.709    0.739      0.566         0.575         0.573
+ blend 0.5-0.7    mean 10000.0      0.552    0.702      0.571         0.571         0.640
+ blend 0.7-0.9    last 10000.0      0.729    0.685      0.562         0.571         0.573
+ blend 0.6-1.0    last   100.0      0.711    0.733      0.562         0.569         0.587
+ blend 0.7-0.9    last   100.0      0.715    0.718      0.557         0.567         0.560
+ blend 0.5-0.7    mean  1000.0      0.632    0.705      0.562         0.563         0.653
+ blend 0.5-0.7    last 10000.0      0.736    0.685      0.553         0.562         0.640
+
+== direct_band
+     config    band pooling   alpha  base_corr  acc_all  acc_mixed  acc_balanced  acc_official
+direct_band 0.5-0.7    mean   100.0      0.625    0.764      0.603         0.599         0.560
+direct_band 0.5-0.7    mean  1000.0      0.632    0.764      0.603         0.599         0.560
+direct_band 0.5-0.7    mean 10000.0      0.552    0.764      0.603         0.599         0.560
+direct_band 0.6-1.0    last 10000.0      0.730    0.784      0.598         0.589         0.680
+direct_band 0.6-1.0    last  1000.0      0.738    0.784      0.598         0.589         0.680
+direct_band 0.6-1.0    last   100.0      0.711    0.784      0.598         0.589         0.680
+direct_band 0.6-0.8    mean   100.0      0.618    0.755      0.594         0.589         0.547
+direct_band 0.6-0.8    mean  1000.0      0.630    0.755      0.594         0.589         0.547
+
+== two_step
+  config    band pooling   alpha  base_corr  acc_all  acc_mixed  acc_balanced  acc_official
+two_step 0.5-0.7    last 10000.0      0.736    0.548      0.553         0.565         0.507
+two_step 0.6-1.0    last 10000.0      0.730    0.549      0.548         0.562         0.520
+two_step 0.8-1.0    last 10000.0      0.727    0.548      0.548         0.562         0.533
+two_step 0.6-0.8    last 10000.0      0.738    0.546      0.539         0.552         0.507
+two_step 0.7-0.9    last 10000.0      0.729    0.546      0.539         0.552         0.533
+two_step 0.8-1.0    last  1000.0      0.737    0.537      0.534         0.550         0.453
+two_step 0.6-0.8    last  1000.0      0.746    0.539      0.530         0.548         0.400
+two_step 0.7-0.9    last  1000.0      0.741    0.533      0.530         0.548         0.413

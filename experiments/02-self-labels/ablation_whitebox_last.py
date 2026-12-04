@@ -4,7 +4,7 @@
 Black-box inputs are what a method sees without model internals: surface text features of the
 problem (length, digit count, LaTeX density, largest number) plus the target-model one-hot.
 Everything else matches analyze.py / analyze_v2.py: leakage-free rows, problem-grouped folds,
-3 seeds, logistic C=0.05 balanced, ridge alpha 10000, last-token pooling over relative depth 0.6-0.8 (the variant reported in Table 2).
+3 seeds, logistic C=0.05 balanced, ridge alpha 10000, last-token pooling over relative depth 0.6-0.8 (the variant reported in Table 3).
 
 Reports (1) out-of-fold correlation of predicted vs sampled solve rate and (2) robustness
 accuracy on all / mixed / official rows, for white-box and black-box inputs.

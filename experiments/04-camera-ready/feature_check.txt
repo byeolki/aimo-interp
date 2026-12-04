@@ -1,0 +1,4 @@
+self-probe v1 Qwen/Qwen3.5-4B (stock forward, MPS bfloat16), 150 problems, layers 16-22: mean relative error 1.0e-03, correlation 1.000000
+self-probe v1 Skywork/Skywork-OR1-Math-7B (layer by layer, CPU float32), 150 problems, layers 14-19: mean relative error 5.5e-03, correlation 0.999989
+self-probe v1 deepseek-ai/DeepSeek-R1-0528-Qwen3-8B (layer by layer, CPU float32), 150 problems, layers 18-25: mean relative error 6.2e-03, correlation 0.999999
+layer-probe shared head (layer by layer, CPU float32), layer 34, 171 rows: mean relative error 7.1e-03, correlation 0.999986
