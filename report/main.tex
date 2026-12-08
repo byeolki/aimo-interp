@@ -14,6 +14,7 @@
 \usepackage{microtype}
 \usepackage{xcolor}
 \usepackage{graphicx}
+\usepackage{enumitem}
 \hypersetup{hidelinks,pdftitle={Prompt Probes Read Solve Rate, Not Robustness: Negative Results from the AIMO Interpretability Challenge},pdfauthor={Haeyoung Park}}
 
 \newcommand{\BBVAL}{0.500}
@@ -31,37 +32,64 @@
 \maketitle
 
 \begin{abstract}
-We predict, from one forward pass over the prompt, whether a small reasoning model solves an olympiad problem robustly (Small Models track). A shared linear probe looked strong on the official training rows (class-balanced accuracy up to 0.78 at its best layer), but those rows never give different labels to different models on the same problem, so it can succeed by reading problem difficulty. We therefore labeled 102 new problems for three of the four models ourselves. Prompt hidden states predict a model's solve rate ($r = 0.70$ to $0.74$ pooled over models, $0.65$ to $0.74$ per model), but the other two models' sampled solve rates predict it at least as well ($r = 0.72$ to $0.85$), and another model's prompt states predict it about as well as its own. On our 8k-budget, rule-based labels they do not measurably predict robustness: on problems whose labels differ across models no probe clearly beats the per-model majority baseline (for the direct and blend probes, gains above about 0.10 are excluded), and an apparent gain on the full 150-problem pool did not survive on the 102-problem subset. Replacing the hidden state with surface text features lowers solve-rate prediction ($r = 0.70$ to $0.33$), but a benefit for robustness is not established ($+0.065$, 95\% interval $-0.03$ to $+0.16$); our first submitted entry drops from 0.643 to 0.500 on the 14-case validation set without it, within noise. A cheap counterfactual check reaches 0.67 to 0.69 on our labels but 0.38 to 0.50 on the organizers'. We document two pitfalls that silently corrupt self-generated labels and release our code and data.
+The Small Models track of the AIMO Interpretability Challenge asks whether a small reasoning model will solve an olympiad problem robustly, judged from one forward pass over the prompt. A shared linear probe looks strong on the official rows, but no official problem has different labels for different models, so a probe can succeed by reading difficulty. We therefore label 102 new problems for three of the four track models. Prompt hidden states predict a model's solve rate ($r = 0.70$ to $0.74$), but the other models' sampled solve rates predict it at least as well, and for two of the three models another model's prompt states do about as well as its own. On our 8k-budget, rule-based labels, prompt states do not measurably predict robustness: no probe clearly beats a per-model majority baseline on problems whose labels differ across models, and for our two main probe designs the problem-level 95\% intervals end near $+0.10$. Removing the hidden state lowers solve-rate prediction, but a benefit for robustness is not established. A counterfactual check agrees with our labels but not with the organizers'. We document two pitfalls that can corrupt self-generated labels and release our code and data.
 \end{abstract}
 
-\section{Setting}
-For a model $m$ and problem $q$, the task is to predict whether $m$'s accuracy on $q$ survives perturbations that keep the deductive chain~\cite{stefanik2026aimointerp}. The Small Models track covers Qwen3.5-4B, Skywork-OR1-Math-7B, Olmo-3-7B-Think and DeepSeek-R1-0528-Qwen3-8B, evaluated offline in 3600\,s on one RTX PRO 6000. The public training set (\texttt{train-main-v2}) had 34 labeled small-track rows over 20 problems when we ran our analyses. On 2026-10-15 the organizers added Skywork rows (9 more labeled small-track rows, from 3 to 12); we use the earlier revision (\texttt{23791d9}, \texttt{scripts/pin\_labels.py}) everywhere except the black-box entry of Section~4, which was fit after the update. The 14-case Codabench validation set is balanced per problem and per model, so \emph{always-true} (predict robust for every row) scores exactly 0.50 on it. We nominated two entries, both self probes (Section~4): \emph{v1}, trained on all 150 of our problems, and \emph{v2}, retrained without the 48 leakage-prone ones (Section~3).
+\section{Introduction}
+A reasoning model can solve a math problem and still fail on a variant that needs the same reasoning. The AIMO Interpretability Challenge~\cite{stefanik2026aimointerp} asks for a prediction of this before generation. For a model $m$ and a problem $q$, the task is to predict whether $m$'s accuracy on $q$ survives perturbations that keep the deductive chain. We study prompt probes: linear classifiers on the hidden states of the prompt.
 
-\paragraph{Related work.} Hidden states carry signals about whether a model will answer correctly~\cite{kadavath2022know,azaria2023lying,burns2023latent}, and linear probes on pre-generation activations predict a model's success on math and coding problems better than surface features, and are reported to encode a model-specific notion of difficulty~\cite{lugoloobi2026failures}. With 60 to 95\% of our samples forced to answer at an 8k cap, our solve rate is not the policy-specific success studied there, and Section~4 finds that on our problems most of the signal is shared across models. Probe accuracy alone does not show what a probe reads~\cite{hewitt2019control,belinkov2022probing}; we ask whether such a signal separates robust from merely successful solving. Robustness of mathematical reasoning to edits that keep, or only minimally change, the required reasoning (renaming, new numbers, distractors) is usually measured behaviourally~\cite{mirzadeh2025gsmsymbolic,li2024gsmplus,shi2023distracted,huang2025mathperturb}; the challenge asks for it to be predicted before generation.
+The official rows cannot show whether a probe reads the model or the problem. No official problem has labels that differ across models, so a probe can score well by spotting hard problems (Section~\ref{sec:shared}).
 
-\paragraph{Terms.} A \emph{pair} is any (model, problem); a \emph{row} is a pair with a robust or spurious label. The \emph{predicted model} is the model whose robustness a method is asked about, and a \emph{head} is the fitted classifier for one predicted model. \emph{Mixed problems} are problems whose labels differ across models; only on them must a method know something about the predicted model rather than the problem alone. We report two metrics throughout: ``mixed'' is accuracy on mixed problems, averaged first within each problem and then across problems; ``official'' is plain accuracy on the 25 official training rows that belong to the three models we label. ``Validation'' always means the 14-case Codabench validation set. The \emph{per-model majority baseline} predicts, for each model, its more common label in the training folds. A model's \emph{solve rate} on a problem is its fraction of correct samples on the unperturbed problem.
+We therefore sample three of the four track models on 102 competition problems and on rule-based variants of each, and label each (model, problem) pair as robust or spurious. We score probes on problems whose labels differ across models and compare them with a baseline that knows only the model's identity. We also test whether other models' states or solve rates predict a model's solve rate equally well. Our findings are:
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item Prompt states predict solve rate ($r = 0.70$ to $0.74$), mostly via difficulty shared across models. We detect no own-model signal, although effects below roughly 0.3 are not excluded (Section~\ref{sec:solve}).
+  \item Robustness is a different matter on our labels. Probes not selected on the scored rows stay within about one standard error of the per-model majority baseline, and the ablation does not establish that the hidden state helps (Section~\ref{sec:self}).
+  \item Two pitfalls can corrupt self-generated labels (Section~\ref{sec:labels}). A counterfactual check that agrees with our labels does not transfer to the organizers' labels (Section~\ref{sec:cf}).
+\end{enumerate}
+Labels, generations and all scripts are at \url{https://github.com/byeolki/aimo-interp}.
 
-\section{A shared prompt probe reads difficulty}
-We fit L2 logistic probes on the prompt hidden states of every layer, taken at the last token or mean-pooled over the prompt, with problem-grouped 5-fold cross-validation (3 seeds). A \emph{shared} probe reads one model's states (DeepSeek-8B) whichever model is being predicted, and adds a one-hot code for the predicted model. A \emph{self} probe reads the predicted model's own states (Figure~\ref{fig:depth}).
+\paragraph{Related work.}\label{sec:related}
+Hidden states carry signals about whether a model will answer correctly~\cite{kadavath2022know,azaria2023lying,burns2023latent}. Linear probes on pre-generation activations predict a model's success on math and coding problems better than surface features. They are also reported to encode a model-specific notion of difficulty~\cite{lugoloobi2026failures}. Our solve rate is not the policy-specific success studied there, because 60 to 95\% of our samples are forced to answer at an 8k cap. On our problems, most of the signal is also shared across models (Section~\ref{sec:self}). Probe accuracy alone does not show what a probe reads~\cite{hewitt2019control,belinkov2022probing}, so we ask whether such a signal separates robust from merely successful solving. Robustness of mathematical reasoning to edits that keep, or only minimally change, the required reasoning is usually measured behaviourally, for example with renaming, new numbers or distractors~\cite{mirzadeh2025gsmsymbolic,li2024gsmplus,shi2023distracted,huang2025mathperturb}.
 
-\begin{figure}[h]
+\section{Task and setup}\label{sec:setup}
+The Small Models track covers Qwen3.5-4B, Skywork-OR1-Math-7B, Olmo-3-7B-Think and DeepSeek-R1-0528-Qwen3-8B (DeepSeek-8B below). Entries run offline in 3600\,s on one RTX PRO 6000. We use the public training set as it stood during our analyses, with 34 labeled small-track rows over 20 problems (revision details in Appendix~\ref{app:prov}). The 14-case Codabench validation set (``validation'' below) is balanced per problem and per model, so \emph{always-true}, which predicts robust for every row, scores exactly 0.50 on it.
+
+\paragraph{Terminology and metrics.} A \emph{pair} is any (model, problem), and a \emph{row} is a pair with a robust or spurious label. The \emph{predicted model} is the model whose robustness a method is asked about, and a \emph{head} is the fitted classifier for one predicted model. \emph{Mixed problems} are problems whose labels differ across models. Only there must a method know the predicted model, not just the problem. ``Mixed'' accuracy is averaged first within each mixed problem and then across problems. ``Official'' is plain accuracy on the 25 official training rows of the three models we label. The \emph{per-model majority baseline} predicts each model's more common label in the training folds. A model's \emph{solve rate} on a problem is its fraction of correct samples on the unperturbed problem. \emph{White-box} methods read hidden states, and \emph{black-box} methods see only the problem text and model name. \emph{Relative depth} is layer index over layer count, and a \emph{layer band} averages the layers in a depth range.
+
+\section{A shared prompt probe reads difficulty}\label{sec:shared}
+We fit L2 logistic probes on the prompt hidden states of every layer, taken at the last token or mean-pooled over the prompt. We use problem-grouped 5-fold cross-validation with 3 seeds. A \emph{shared} probe reads one model's states (DeepSeek-8B) whichever model is being predicted, and adds a one-hot code for the predicted model. A \emph{self} probe reads the predicted model's own states (Figure~\ref{fig:depth}).
+
+\begin{figure}[tb]
   \centering
-  \includegraphics[width=\linewidth]{fig1.pdf}
-  \caption{Class-balanced accuracy on the 34 official rows by relative depth. Surface text features and the per-model majority baseline stay at chance.}
+  \includegraphics[width=0.75\linewidth]{fig1.pdf}
+  \caption{Class-balanced accuracy on the official rows by relative depth. Shared probes use all 34 rows. The Qwen3.5-4B self probe has only that model's 12 rows, so its curve moves by one or two rows and is for reference only. The second shared curve reads Qwen3.5-4B states. Surface text features and the per-model majority baseline stay at chance.}
   \label{fig:depth}
 \end{figure}
 
-The shared probe on DeepSeek-8B states reaches 0.72 over the top quarter of layers (0.78 at its best single layer), but this does not show that it can tell models apart. Of the 9 official problems labeled for more than one model, none has different labels for different models, and the model one-hot only shifts the score by a constant per model. On these rows the probe can therefore score well by recognising hard problems, with no information about how a particular model behaves. The submitted shared probe (layer 34) is trained on the 34 official rows plus 137 labeled DeepSeek-8B rows from the organizers' \texttt{augmented-sample-math-agg} set (MATH-level problems, none of which appears in the public validation sample; overlap with the hidden test set cannot be checked); it also serves as the Olmo fallback of both nominated entries. On the validation set it scored 0.643 (9/14).
+The shared probe looks strong but does not show that it can tell models apart. On DeepSeek-8B states its class-balanced accuracy is 0.72 averaged over the top quarter of layers, and 0.78 at its best single layer. Yet of the 9 official problems labeled for more than one model, none has different labels for different models. The model one-hot only shifts the score by a constant per model. So on these rows the probe can score well by recognizing hard problems, without any model-specific information.
 
-\section{Self-generated labels}
-We chose 150 integer-answer problems that do not appear in the official training or validation rows (AIME 2022 to 2026, AMC 12 2022 to 2023, HMMT, BRUMO, SMT, CMIMC). For each model and problem we generated 8 answers to the original with the organizers' sampling settings ($T = 1.0$, top-$k$ 40, top-$p$ 0.95); if at least one was correct, we generated 6 answers to each of three rule-based variants (renamed variables, typos, an added distractor). A pair is robust if the largest accuracy drop from the original to any variant is at most 0.10 and spurious if at least 0.25; pairs in between are left unlabeled, and never-solved pairs count as robust. We left out Olmo because sampling it on our 32\,GB GPU was too slow. Two pitfalls nearly corrupted the labels. \textbf{Truncation:} at a 12k-token cap 90\% of Qwen3.5-4B samples ended without an answer (mean accuracy 0.10); capping reasoning at 8k and forcing an answer (\texttt{</think> ... \textbackslash boxed\{}) gave 0.49. \textbf{fp8 KV cache:} in vLLM 0.31 Skywork looped on single tokens (accuracy 0.12 on finished answers); bf16 gave 0.98 (150 problems). Skywork's labels therefore use a bf16 KV cache. The Qwen3.5-4B and DeepSeek-8B labels were generated with fp8; every answer they finished on the 102 problems was correct (62/62, 39/39), so we saw no looping, but they are also the two models truncated most often and were not re-run in bf16, so an fp8 effect on their solve rates cannot be excluded. These are public competition problems, and the hidden test set may draw on the same recent contests: on 2026-10-09 the organizers advised against using AIME 2024 to 2026 to avoid validation/test leakage. We therefore drop these 48 problems (AIME 2024: 18, 2025: 15, 2026: 15) from every cross-validated analysis in this paper. The result is 262 labels on 102 problems; 28 problems (73 rows) have labels that differ across models.
+The submitted shared probe (layer 34) is trained on the 34 official rows plus 137 labeled DeepSeek-8B rows from the organizers' augmented set of MATH-level problems. None of these problems appears in the public validation sample, but overlap with the hidden test set cannot be checked. It is also the Olmo fallback of both nominated entries (Section~\ref{sec:self}). On validation it scored 0.643 (9/14).
 
-\paragraph{How reliable are these labels?} Three properties limit what they can show. (i) On the original problems, 92\% of Qwen3.5-4B, 60\% of Skywork and 95\% of DeepSeek-8B samples hit the 8k cap and were forced to answer, so solve rates mostly describe a best guess after 8k tokens, not the organizers' budget of up to 100k. (ii) 44\% of the 262 labels (36\%, 36\%, 62\%) come from never-solved pairs, which the convention calls robust. (iii) We split each pair's samples into two disjoint halves (4 + 4 original, 3 + 3 per variant; 500 random splits) and built a label from each half. Over all pairs labeled in both halves the two labels agree 79\% of the time (Cohen's $\kappa = 0.46$; 76\%, $\kappa = 0.50$, when both halves solve the problem at least once) and 72\% ($\kappa = 0.43$) on mixed problems; restricted to the rows scored in Table~\ref{tab:probes}, 90\% ($\kappa = 0.70$) and 80\% ($\kappa = 0.59$). The first figure includes borderline pairs the full labels leave unlabeled, the second is selected on the same samples, and both use half the samples, so together they give only a rough range. The probes on mixed problems (0.57 to 0.61) sit well below this range, so label noise limits, but does not by itself explain, the null result below (\texttt{experiments/04-camera-ready/label\_diagnostics.txt}).
+\section{Self-generated labels}\label{sec:labels}
+\paragraph{Construction.}
+We chose 150 integer-answer problems that do not appear in the official training or validation rows (AIME 2022 to 2026, AMC 12 2022 to 2023, HMMT, BRUMO, SMT, CMIMC). We sampled 8 answers per model and original problem with the organizers' settings ($T = 1.0$, top-$k$ 40, top-$p$ 0.95). If at least one was correct, we sampled 6 answers to each of three rule-based variants: renamed variables, typos and an added distractor. A pair is robust if the largest accuracy drop from the original to any variant is at most 0.10, and spurious if it is at least 0.25. Pairs in between stay unlabeled, and never-solved pairs count as robust. We left out Olmo because sampling it on our 32\,GB GPU was too slow.
 
-\section{Self probes: solve rate yes, robustness no}
+\paragraph{Two pitfalls.}
+Two pitfalls nearly corrupted the labels. The first is truncation. At a 12k-token cap, 90\% of Qwen3.5-4B samples ended without an answer (mean accuracy 0.10). Capping reasoning at 8k tokens and forcing an answer (\texttt{</think> ... \textbackslash boxed\{}) gave 0.49. The second is the fp8 KV cache. In vLLM 0.31 with an fp8 cache, Skywork looped on single tokens (accuracy 0.12 on finished answers), while bf16 gave 0.98 (150 problems), so Skywork's labels use bf16. The Qwen3.5-4B and DeepSeek-8B labels were generated with fp8. Every answer they finished on the 102 problems was correct (62/62 and 39/39), so we saw no looping. But they are the two models truncated most often and were not re-run in bf16, so an fp8 effect on their solve rates cannot be excluded.
 
-\begin{table}[h]
-  \caption{Out-of-fold accuracy (problem-grouped folds, 3 seeds); ranges span layer bands and ridge strengths. ``Mixed'' is averaged per problem over 28 problems (73 rows); ``official'' is plain accuracy on 25 rows. The binomial standard error on 73 rows is about 6 points; the problem-level bootstrap in Section~4 gives about 3.5 to 6 points depending on the method. $^\dagger$Best of all single layers and both poolings, selected on these same rows, so optimistic.}
+\paragraph{Leakage.}\label{sec:leakage}
+These are public competition problems, and the hidden test set may draw on the same recent contests. On 2026-10-09 the organizers advised against using AIME 2024 to 2026 to avoid validation/test leakage. We therefore drop these 48 problems (AIME 2024: 18, 2025: 15, 2026: 15) from every cross-validated analysis in this paper. This leaves 262 labels on 102 problems. On 28 of these problems (73 rows), labels differ across models.
+
+\paragraph{Reliability.}
+Three properties limit what these labels can show. First, most samples on the original problems hit the 8k cap and were forced to answer: 92\% for Qwen3.5-4B, 60\% for Skywork and 95\% for DeepSeek-8B. Solve rates thus mostly describe a best guess after 8k tokens, not the organizers' budget of up to 100k. Second, 44\% of the 262 labels come from never-solved pairs (36\%, 36\% and 62\% per model), which the convention calls robust. Third, labels built from two disjoint halves of each pair's samples agree only moderately: 72\% to 90\% depending on the subset, with Cohen's $\kappa$ of 0.43 to 0.70 (Table~\ref{tab:reliability} in Appendix~\ref{app:reliability}). On mixed problems, where the probes are scored, agreement is 72\% to 80\%, while the probes reach at most 0.61 (Table~\ref{tab:probes}). Label noise thus limits, but does not by itself explain, the null result.
+
+
+\section{Self probes: solve rate yes, robustness no}\label{sec:self}
+\paragraph{Probe designs.}
+We compare three self-probe designs (Table~\ref{tab:probes}). The \emph{direct} self probe is a logistic classifier from the predicted model's states to its label. The \emph{two-step} probe first predicts the model's solve rate from its states by ridge regression, trained on all our generated pairs including unlabeled ones. It then maps the predicted solve rate, its square and the model one-hot to the label with a logistic classifier. The \emph{blend} adds the scores of the direct and two-step classifiers after scaling each to unit variance. The \emph{sampled solve rate} row uses the solve rate measured from the same 8 samples that define the label. It is partly circular, because never-solved pairs count as robust and a solve rate near zero leaves no room for a large drop, so it serves only as a reference. Our two nominated entries are blend self probes. \emph{v1} is trained on all 150 of our problems (mean-pooled, relative depth 0.5 to 0.7), and \emph{v2} is the same code retrained without the 48 leakage-prone problems.
+
+\begin{table}[tb]
+  \caption{Out-of-fold accuracy (problem-grouped folds, 3 seeds). Ranges span layer bands, poolings and ridge strengths. Mixed: averaged per problem over 28 problems (73 rows). Official: plain accuracy on the 25 official rows of our three models, probes trained on our labels plus the other official rows; no probe beats the majority. Not comparable with the 0.72 and 0.78 of Section~\ref{sec:shared} (class-balanced, 34 rows, trained without our labels). Binomial standard error on 73 rows: about 6 points. $^\dagger$Best of all single layers and both poolings, selected on these same rows, so optimistic.}
   \label{tab:probes}
   \centering
   \small
@@ -70,7 +98,7 @@ We chose 150 integer-answer problems that do not appear in the official training
     Method & mixed (73) & official (25) \\
     \midrule
     per-model majority baseline & 0.55 & 0.68 \\
-    shared probe (Section 2 design, best layer)$^\dagger$ & 0.58 & 0.59 \\
+    shared probe (Section~\ref{sec:shared} design, best layer)$^\dagger$ & 0.58 & 0.59 \\
     self probe, direct, best single layer$^\dagger$ & 0.61 & 0.56 \\
     self probe, direct, last token, depth 0.6 to 0.8 & 0.57 & 0.65 \\
     self probe, two-step & 0.47 to 0.51 & 0.35 to 0.51 \\
@@ -80,20 +108,19 @@ We chose 150 integer-answer problems that do not appear in the official training
   \end{tabular}
 \end{table}
 
-The \emph{direct} self probe is a logistic classifier from the predicted model's states to its label. The \emph{two-step} probe first predicts the model's solve rate from its states by ridge regression, trained on all our generated pairs including unlabeled ones, and then maps the predicted solve rate, its square and the model one-hot to the label with a logistic classifier. The \emph{blend} adds the scores of the direct and two-step classifiers after scaling each to unit variance. The \emph{sampled solve rate} row uses the solve rate measured from the same 8 samples that define the label; it is partly circular (never-solved pairs count as robust, and a solve rate near zero leaves no room for a large drop) and serves only as a reference.
+\paragraph{Solve rate is predicted, mostly through shared difficulty.}\label{sec:solve}
+A ridge probe on a model's own last-token state predicts its 8-sample solve rate at $r = 0.70$ to $0.74$, pooled over models. As a sampling baseline, we take four of the eight answers, measure how many agree with the most common one, and correlate this with the solve rate of the other four ($r = 0.56$). This baseline is at a disadvantage, since it sees 4 samples while the probe is trained and scored on 8. Pooled $r$ also rewards differences between model means: predicting each pair by its model's mean solve rate alone gives $r = 0.19$. Appendix~\ref{app:rerun} explains the three solve-rate estimators used in this paper.
 
-A ridge probe on a model's own last-token state predicts its 8-sample solve rate at $r = 0.70$ to $0.74$. As a sampling baseline we take four of the eight answers, measure how many agree with the most common one, and correlate this with the solve rate of the other four: $r = 0.56$; the baseline is at a disadvantage, since it sees 4 samples while the probe is trained and scored on 8 (\texttt{solve\_rate\_baselines.py}). We use three estimators of solve-rate $r$: the $0.70$ to $0.74$ here is the two-step ridge's out-of-fold $r$ on the 262 labeled pairs, pooled over models and averaged over seeds (last-token bands); Table~\ref{tab:ablation} pools all 306 pairs over models and seeds; Table~\ref{tab:cross} is per model on 102 problems. Pooled $r$ also rewards differences between model means: predicting each pair by its model's mean solve rate alone gives $r = 0.19$ (\texttt{extra\_checks.txt}). None of this shows that the probe reads anything specific to the model.
+None of this shows that the probe reads anything model-specific. To separate shared difficulty from model-specific signal, we predict each model's solve rate from every model's prompt states (Table~\ref{tab:cross}). Skywork's own states are nominally best for Skywork (0.74 vs.\ 0.71), but Qwen3.5-4B's solve rate is predicted about as well from Skywork's states as from its own, and DeepSeek-8B's at least as well from Qwen's or Skywork's. Every own-state cell is below the regression on the other two models' solve rates, and for DeepSeek-8B other models' states match it.
 
-\paragraph{Whose states predict whose solve rate?} To separate shared difficulty from model-specific signal, we predict each model's solve rate from every model's prompt states (last token, depth 0.6 to 0.8, same ridge; Table~\ref{tab:cross}). A model's own states do no better than another model's: Qwen3.5-4B's solve rate is predicted about as well from Skywork's states (0.66) as from its own (0.65), and DeepSeek-8B's at least as well from Qwen's or Skywork's (0.74, 0.72) as from its own (0.65); only Skywork is best predicted by itself (0.74 vs.\ 0.71). Every own-state cell is below the regression on the other two models' solve rates; for DeepSeek-8B the other models' states match it (0.74, 0.72 vs.\ 0.72). As a stricter test we subtract from each model's solve rate the part predicted out of fold by the other two models' solve rates, and ask whether prompt states predict this residual. We detect no own-model signal (own-state $r = -0.07$, $0.12$, $0.15$; one standard error is about 0.10, so effects below roughly 0.3 are not excluded). Two of the six cross-model cells are clearly positive (Qwen's and Skywork's states predict DeepSeek-8B's residual at 0.38 and 0.42; all nine cells in Appendix~\ref{app:extra}), consistent with prompt states carrying difficulty information beyond two 8-sample solve rates. We therefore claim only that prompt hidden states predict solve rate, mostly through difficulty shared across models, not that a model encodes its own ability.
-
-\begin{table}[h]
-  \caption{Out-of-fold Pearson $r$ for predicting each model's 8-sample solve rate (rows) on the 102 leakage-free problems from each model's prompt states (columns; ridge, last token, depth 0.6 to 0.8) and, last column, from the other two models' solve rates (linear regression, out-of-fold). Per-model $r$ (0.65, 0.74, 0.65) is at or below the pooled 0.70 to 0.74 quoted above, which also rewards differences between model means. Bold: the predicted model's own states. Re-extracted features (Appendix~\ref{app:extra}).}
+\begin{table}[tb]
+  \caption{Out-of-fold Pearson $r$ for each model's 8-sample solve rate (rows) on the 102 leakage-free problems, from each model's prompt states (ridge, last token, depth 0.6 to 0.8) or from the other two models' solve rates (linear regression). Bold: own states. Re-extracted features (Appendix~\ref{app:rerun}).}
   \label{tab:cross}
   \centering
   \small
   \begin{tabular}{lcccc}
     \toprule
-    predicted model & Qwen states & Skywork states & DeepSeek states & other two solve rates \\
+    predicted model & Qwen states & Skywork states & DeepSeek states & other two models \\
     \midrule
     Qwen3.5-4B & \textbf{0.65} & 0.66 & 0.57 & 0.84 \\
     Skywork-OR1-Math-7B & 0.71 & \textbf{0.74} & 0.62 & 0.85 \\
@@ -102,19 +129,25 @@ A ridge probe on a model's own last-token state predicts its 8-sample solve rate
   \end{tabular}
 \end{table}
 
-For robustness the picture differs: no probe is clearly above the per-model majority baseline (Table~\ref{tab:probes}). The configurations not selected on these rows are within about one standard error of it, the two-step and blend probes are at or below it, and the best single layer (0.61) was selected on these rows. On the full 150-problem pool the blend had looked better (0.63 vs.\ 0.54 majority on 117 rows); on the 102-problem subset it fell to 0.53, which shows how unstable small mixed subsets can be. Figure~\ref{fig:draws} uses a stricter test that mirrors the balanced validation set: for each mixed problem we draw one model labeled robust and one labeled spurious, and a method must say which is which. Always calling the model with the higher robust rate in our labels robust (``model identity only'') scores 0.63. The self-probe blend (mean-pooled, depth 0.5 to 0.7) does no better, whether its raw score is cut at the classifier's own decision boundary (``own threshold'', 0.53 to 0.56) or used to rank the two rows of a problem (0.50 to 0.59). Two rules remove model identity by standardizing each model's scores over problems: thresholding at each model's median score, and ranking the standardized scores within the problem. Both fall to 0.37 to 0.51.
+A stricter test also detects no own-model signal. We subtract from each model's solve rate the part predicted out of fold by the other two models' solve rates, and ask whether prompt states predict this residual. Own-state $r$ is $-0.07$, $0.12$ and $0.15$. One standard error is about 0.10, so effects below roughly 0.3 are not excluded. Two of the six cross-model cells are clearly positive. Qwen's and Skywork's states predict DeepSeek-8B's residual at 0.38 and 0.42 (all nine cells in Appendix~\ref{app:residual}). This is consistent with prompt states carrying difficulty information beyond two 8-sample solve rates. We claim only that prompt hidden states predict solve rate, mostly through difficulty shared across models, not that a model encodes its own ability.
 
-\begin{figure}[h]
+\paragraph{Robustness is not predicted.}\label{sec:robust}
+For robustness, no probe is clearly above the per-model majority baseline (Table~\ref{tab:probes}). The configurations not selected on these rows are within about one standard error of it. The two-step and blend probes are at or below it, and the best single layer (0.61) was selected on these rows. On the full 150-problem pool, the blend had looked better (0.63 vs.\ 0.54 for the majority, on 117 rows). On the 102-problem subset it fell to 0.53, so that gain did not survive. Excluding never-solved rows does not change the picture (Appendix~\ref{app:neversolved}).
+
+Per-problem balanced draws, which mirror the balanced validation set, give the same result (Figure~\ref{fig:draws}). For each mixed problem, we draw one model labeled robust and one labeled spurious, and a method must say which is which. Always calling robust the model with the higher robust rate in our labels (``model identity only'') scores 0.63. The self-probe blend (mean-pooled, depth 0.5 to 0.7) does no better. It scores 0.53 to 0.56 when cut at the classifier's own decision boundary (``own threshold'') and 0.50 to 0.59 when used to rank the two rows of a problem. Two rules remove model identity by standardizing each model's scores over problems, then thresholding at each model's median score or ranking the standardized scores within the problem. Both fall to 0.37 to 0.51.
+
+\begin{figure}[tb]
   \centering
-  \includegraphics[width=\linewidth]{fig2.pdf}
-  \caption{Accuracy on per-problem balanced draws of our labels (chance dashed). Blue: blend scores used as is; red: rules that standardize scores within each model, which removes model identity; grey: model identity only; green: counterfactual rule (Section~5, offline emulation). Ranges span two seeds for the probe rules and decision thresholds for the counterfactual rule.}
+  \includegraphics[width=0.75\linewidth]{fig2.pdf}
+  \caption{Accuracy on per-problem balanced draws of our labels (chance dashed). Blue: blend scores used as is. Red: rules that standardize scores within each model, which removes model identity. Grey: model identity only. Green: counterfactual rule (Section~\ref{sec:cf}, offline emulation). Ranges span two seeds for the probe rules and decision thresholds for the counterfactual rule.}
   \label{fig:draws}
 \end{figure}
 
-\paragraph{White-box ablation.} We remove the hidden state and keep everything else. On our labels we rerun the direct self probe of Table~\ref{tab:probes} (last token, relative depth 0.6 to 0.8, same rows and folds) with black-box inputs: four surface text features of the problem (length, digit count, LaTeX density, largest number) in per-model heads. For the validation set we built a text-only copy of v1 (mean-pooled blend, relative depth 0.5 to 0.7) on the same 150 problems with the same procedure, replacing the hidden state by the four text features (ridge strength 1 instead of 10{,}000, because there are only four inputs). It was fit at the end of October, after the dataset update of Section~1, so its Skywork head also saw the 9 newly labeled official Skywork rows (144 vs.\ 135 training rows). We submitted it under the identical Small-track protocol (Codabench submission \BBID); for Olmo, where the self probe falls back to a shared hidden-state probe, the black-box entry predicts the constant fallback. So the validation column compares v1 with its text-only copy, and the other columns compare the last-token direct probe with its text-only copy. With the submitted mean-pooled configuration on our labels, the hidden state's advantage in solve-rate prediction is smaller ($r = 0.44$ vs.\ $0.33$; official $0.55$ vs.\ $0.49$).
+\paragraph{White-box ablation.}\label{sec:ablation}
+We remove only the hidden state. On our labels we rerun the direct self probe of Table~\ref{tab:probes} (last token, depth 0.6 to 0.8, same rows and folds) on four surface text features (length, digit count, LaTeX density, largest number), in per-model heads. For validation we built and submitted a text-only copy of v1 (same 150 problems, procedure and Small-track protocol). Its ridge strength is fixed, untuned, at 1 instead of 10{,}000 because it has only four inputs. For Olmo, where the self probe falls back to a shared hidden-state probe, the black-box entry predicts the constant fallback.
 
-\begin{table}[h]
-  \caption{White-box ablation. ``Mixed'' and ``official'' are the out-of-fold metrics of Table~\ref{tab:probes} for the last-token direct self probe (its row 4); solve rate $r$ pools all 306 pairs over models and seeds (a model-mean-only predictor gives about 0.2); validation is accuracy of v1 and its text-only copy on the 14-case Codabench validation set.}
+\begin{table}[tb]
+  \caption{White-box ablation (original run). Mixed and official as in Table~\ref{tab:probes}. Top group: its row 4. Bottom group: the same direct self probe with the pooling and layer band of the submitted v1. Text-only rows do not use the hidden state and are the same in both groups. Solve rate $r$ pools all 306 pairs over models and seeds. Validation: v1 and its text-only copy on the 14 validation cases, so only for the submitted configuration.}
   \label{tab:ablation}
   \centering
   \small
@@ -122,24 +155,49 @@ For robustness the picture differs: no probe is clearly above the per-model majo
     \toprule
     Inputs & solve rate $r$ & mixed (73) & official (25) & validation (14) \\
     \midrule
-    own hidden state (white-box) & 0.70 & 0.57 & 0.65 & 0.643 \\
-    text features, per-model heads & 0.33 & 0.45 & 0.49 & \BBVAL \\
+    \multicolumn{5}{l}{\emph{Last token, depth 0.6 to 0.8 (Table~\ref{tab:probes} row 4)}} \\
+    \quad own hidden state (white-box) & 0.70 & 0.57 & 0.65 & n/a \\
+    \quad text features, per-model heads & 0.33 & 0.45 & 0.49 & n/a \\
+    \midrule
+    \multicolumn{5}{l}{\emph{Mean-pooled, depth 0.5 to 0.7 (submitted v1 configuration)}} \\
+    \quad own hidden state (white-box) & 0.44 & 0.57 & 0.55 & 0.643 \\
+    \quad text features, per-model heads & 0.33 & 0.45 & 0.49 & \BBVAL \\
+    \midrule
     per-model majority baseline / always-true & n/a & 0.55 & 0.68 & 0.500 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-For this probe, removing the hidden state lowers solve-rate prediction from 0.70 to 0.33. On mixed problems the original run gave 0.57 vs.\ 0.45, but the text-only arm sits below the per-model majority baseline and moves to 0.51 under the rerun's fold assignment, and the paired rerun below gives $+0.065$ ($-0.03$ to $+0.16$): the hidden state helps predict solve rate, but a benefit for robustness is not established. On the validation set v1 drops from 0.643 (9/14) to 0.500 (7/14) without the hidden state; two cases out of 14 is within noise, and the two entries also differ in their Olmo handling and Skywork training rows.
+Without the hidden state, solve-rate prediction drops in both configurations, less so with mean pooling (Table~\ref{tab:ablation}). For robustness, the original-run gain on mixed problems is not reliable. The text-only arm sits below the per-model majority baseline and moves to 0.51 under the rerun's folds. The paired rerun gain has an interval that includes zero (Table~\ref{tab:boot}). So the hidden state helps predict solve rate, but a robustness benefit is not established. On validation, v1 scores 9/14 and its text-only copy 7/14, within noise. The entries also differ in Olmo handling and Skywork training rows (Appendix~\ref{app:prov}).
 
-\paragraph{Uncertainty, a tuned black-box baseline and never-solved rows.} For the camera-ready version we re-extracted the prompt states (the original features were not kept) and reran the main configurations with problem-level bootstrap intervals (5{,}000 resamples of the 28 mixed problems). The rerun's fold assignment differs from the original run (the text-only arm, which uses no hidden states, moves from 0.45 to 0.51 on mixed problems), so its numbers are not comparable cell by cell with Tables~\ref{tab:probes} and~\ref{tab:ablation} and are reported only here (\texttt{experiments/04-camera-ready/analyze\_cr.txt}). Against the per-model majority baseline (0.55; its interval, 0.51 to 0.60, only reflects the mix of two- and three-row problems), the direct last-token probe gains $+0.02$ ($-0.05$ to $+0.09$), the submitted blend configuration $+0.02$ ($-0.07$ to $+0.10$) and the two-step probe $0.00$ ($-0.14$ to $+0.14$). Paired with the text-only arm on the same folds, the hidden state adds $+0.065$ ($-0.03$ to $+0.16$). A text-only baseline whose regularization and class weighting are tuned by inner cross-validation on class-balanced accuracy scores 0.52 on mixed problems ($-0.03$ against the majority, $-0.11$ to $+0.06$) and predicts solve rate at $r = 0.35$ (one ridge pooled over the three models); the per-model majority remains the strongest black-box baseline. No interval excludes zero, and the upper bounds exclude gains above about 0.10 for the direct and blend probes. The intervals resample problems only and condition on the fold assignment and fitted probes, so they understate total uncertainty. Excluding never-solved rows leaves 146 labels and 17 mixed problems (41 rows). With retrained probes on the rerun features, the majority scores 0.53, direct probes 0.54 to 0.61 across layer bands (best single layer 0.66, selected on these rows), the blend 0.45 to 0.56 and the two-step probe 0.38 to 0.54; the original features give at most 0.62, 0.61 and 0.57. One standard error on 41 rows in 17 problems is about 8 points or more, so excluding never-solved rows does not reveal a clear robustness signal either, although a small one cannot be ruled out.
+\paragraph{Uncertainty.}\label{sec:uncert}
+No bootstrap interval excludes zero (Table~\ref{tab:boot}). The intervals come from a rerun on re-extracted prompt states with a different fold assignment, so its numbers are not comparable cell by cell with Tables~\ref{tab:probes} and~\ref{tab:ablation} (Appendix~\ref{app:rerun}). For the direct and blend probes, the upper bounds are near $+0.10$. Bootstrap standard errors are about 3.5 to 6 points, depending on the method. A text-only baseline whose regularization and class weighting are tuned by inner cross-validation on class-balanced accuracy scores 0.52 on mixed problems, below the majority (Table~\ref{tab:boot}), and predicts solve rate at $r = 0.35$ (one ridge pooled over models). The per-model majority thus remains the strongest black-box baseline. They resample problems only and condition on the folds and fitted probes, so they understate total uncertainty.
 
-\paragraph{Nominated entries and leakage.} v1 (\texttt{submissions/self-probe}, Codabench 1003361) was trained on 2026-10-06, before the organizers' leakage advice, on all 150 problems including the 48 AIME 2024 to 2026 problems. It scored 0.643 (9/14), the same as the shared probe, and is the entry used in the validation ablation above. v2 (\texttt{submissions/self-probe-v2}, Codabench 1003364), retrained on the 102 remaining problems, scored 0.571 (8/14). We nominate both so that the effect of the leakage-prone problems is visible, and treat v2 as the clean result. All cross-validated results (Tables~\ref{tab:probes}, \ref{tab:cross} and~\ref{tab:ablation} except the validation column, Figure~\ref{fig:draws}, the first row of Table~\ref{tab:cf}) use only the 102 leakage-free problems; the validation column of Table~\ref{tab:ablation} and the Codabench rows of Table~\ref{tab:cf} come from v1 and its black-box counterpart, both trained on all 150 problems, and v1's 0.643 may be optimistic if its training problems overlap the test set (submission history in Appendix~\ref{app:extra}). Hidden-test results are released at the workshop on 2026-12-12 and are not included in this version.
+\begin{table}[tb]
+  \caption{Rerun, problem-level bootstrap (5{,}000 resamples of 28 mixed problems); gains in mixed accuracy. The majority scores 0.55; its interval (0.51 to 0.60) only reflects the mix of two- and three-row problems.}
+  \label{tab:boot}
+  \centering
+  \small
+  \begin{tabular}{llcc}
+    \toprule
+    Method & compared with & gain & 95\% interval \\
+    \midrule
+    self probe, direct, last token & per-model majority & $+0.02$ & $-0.05$ to $+0.09$ \\
+    self probe, blend, submitted configuration & per-model majority & $+0.02$ & $-0.07$ to $+0.10$ \\
+    self probe, two-step & per-model majority & $0.00$ & $-0.14$ to $+0.14$ \\
+    text features, tuned (black-box) & per-model majority & $-0.03$ & $-0.11$ to $+0.06$ \\
+    self probe, direct, last token & text-only arm (paired) & $+0.065$ & $-0.03$ to $+0.16$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
-\section{A counterfactual check does not transfer}
-We also tried measuring behaviour at test time: the predicted model answers the original twice and each variant once under a time-managed budget (8k down to 1k tokens). We take the model's most common answer to the original as the reference and predict robust if no variant's agreement with it drops by more than 0.1.
+\paragraph{Nominated entries and leakage.}
+On validation, v1 scored 0.643 (9/14), the same as the shared probe, and v2 scored 0.571 (8/14). We nominate both to show the effect of the 48 leakage-prone problems, and we treat v2 as the clean result. All cross-validated results in Tables~\ref{tab:probes} to~\ref{tab:boot}, Figure~\ref{fig:draws} and the first row of Table~\ref{tab:cf} use only the 102 leakage-free problems. The exceptions, Table~\ref{tab:ablation}'s validation column and the reference in Table~\ref{tab:cf}'s Codabench row, come from v1 and its black-box copy, trained on all 150 problems, so v1's 0.643 may be optimistic if its training problems overlap the test set. Hidden-test results are released at the workshop on 2026-12-12 and are not included here.
 
-\begin{table}[h]
-  \caption{The same rule against our labels and the organizers' labels. Row 1: thresholds 0 to 0.2 (0.68 at the submitted 0.1), 26 mixed problems with half-sample labels; its reference (all self-probe rules of Figure~\ref{fig:draws}; model identity only scores 0.63) uses 28 problems with full labels.}
+\section{A counterfactual check does not transfer}\label{sec:cf}
+Since prompt states did not predict robustness, we also tried measuring it directly at test time. The predicted model answers the original twice and each variant once, under a time-managed budget of 8k down to 1k tokens. We predict robust if no variant's agreement with the model's most common answer to the original drops by more than 0.1.
+\begin{table}[tb]
+  \caption{One counterfactual rule against our labels and the organizers'. Row 1: offline emulation, thresholds 0 to 0.2 (0.68 at the submitted 0.1), labels from held-out half samples, pairs without variant samples dropped (26 mixed problems). Reference: self-probe rules of Figure~\ref{fig:draws} (28 problems, full labels; model identity only: 0.63).}
   \label{tab:cf}
   \centering
   \small
@@ -148,24 +206,23 @@ We also tried measuring behaviour at test time: the predicted model answers the 
     Evaluation & counterfactual & reference \\
     \midrule
     our labels, per-problem draws (offline) & 0.67 to 0.69 & self probe 0.37 to 0.59 \\
-    34 official rows (RTX 5090, 3072\,s) & 0.38 (class-bal.\ 0.48) & always-true 0.71 \\
+    34 official rows & 0.38 (class-bal.\ 0.48) & always-true 0.71 \\
     Codabench validation (14) & 0.50 & self probe 0.643 \\
     \bottomrule
   \end{tabular}
 \end{table}
-
-On our labels we emulate the rule offline with four original and three variant samples, scored against labels recomputed from the remaining samples (``held-out halves''); its 0.67 to 0.69 is close to the labels' own split-half agreement on mixed problems (0.72). On the 34 official rows it predicts only 9 robust (24, or 71\%, are). With only five samples per problem one unstable answer flips the prediction, while the official labels use more samples, budgets up to 100k tokens and LLM-written perturbations. The rule agreed with our labels because both share the same perturbations, token budget and sampling, not because it measures what the organizers measure.
+We emulate it offline with four original and three variant samples, scored against labels recomputed from the remaining samples. Its 0.67 to 0.69 is close to the labels' own split-half agreement on mixed problems (0.72). On the 34 official rows it predicts only 9 as robust, while 24 (71\%) are. With only five samples per problem one unstable answer flips the prediction, while the official labels use more samples, budgets up to 100k tokens and LLM-written perturbations. The rule agreed with our labels because both share the same perturbations, token budget and sampling, not because it measures what the organizers measure.
 
 \section{Discussion}
-Prompt representations predict how hard a problem is, and solve rates are largely shared across models. On our labels (8k budget, rule-based perturbations, moderate reliability) they do not measurably predict whether a model's solution survives perturbation; gains above about 0.10 over the per-model majority baseline are excluded for the direct and blend probes, smaller ones are not. Validating probes only on rows without per-problem label variation, or without a model-identity baseline, hides this, and self-generated labels inherit their generator's budget, perturbations and sample counts. Both nominated entries (\texttt{submissions/self-probe} and \texttt{-v2}, identical code) run the 34 official rows offline in 38\,s. Labels, generations and all scripts (about USD 10 of rented GPU time in total) are at \url{https://github.com/byeolki/aimo-interp}, tag \texttt{neurips2026-camera-ready}, which is the canonical version of this paper's code and data; the supplementary archive on OpenReview is the anonymized snapshot of 2026-10-31 and predates the revision.
+Prompt representations predict how hard a problem is, and solve rates are largely shared across models. On our labels (8k budget, rule-based perturbations, moderate reliability), they do not measurably predict whether a model's solution survives perturbation. For the direct and blend probes, the problem-level intervals end near $+0.10$ over the per-model majority baseline, so gains above about 0.10 are unlikely; smaller ones are not excluded. Self-generated labels inherit their generator's budget, perturbations and sample counts, so agreement with them does not imply agreement with official labels. We recommend three checks for any pre-generation robustness probe: (1) score on problems whose labels differ across models, (2) report a model-identity baseline, and (3) test whether other models' states or solve rates predict the target equally well.
 
 \section*{Limitations}
-The study covers 102 problems, three of the four track models, an 8k reasoning budget, rule-based perturbations and the never-solved-is-robust convention; the Codabench validation set has only 14 cases, so one case moves accuracy by 7 points. Hidden states are read on the bare problem in the chat template, while the labels were sampled with an appended ``Please reason step by step, and put your final answer within \textbackslash boxed\{\}'' instruction, so probes and labels see slightly different prompts. The new analyses of Section~4 (Table~\ref{tab:cross} and the bootstrap paragraph) use re-extracted features (Appendix~\ref{app:extra}); as a sanity check their feature means match the training means stored in the submitted heads to within 1\% (\texttt{feature\_check.txt}; means only), and the rerun reproduces the direct probe's solve-rate $r$ (0.74) and mixed accuracy (0.575).
+The study covers 102 problems, three of the four track models, an 8k reasoning budget, rule-based perturbations and the never-solved-is-robust convention. The Codabench validation set has only 14 cases, so one case moves accuracy by 7 points. Hidden states are read on the bare problem in the chat template, while the labels were sampled with an appended ``Please reason step by step, and put your final answer within \textbackslash boxed\{\}'' instruction. Probes and labels thus see slightly different prompts. The analyses in Table~\ref{tab:cross}, Table~\ref{tab:boot} and the residual test use re-extracted features; Appendix~\ref{app:rerun} reports the checks against the original features.
 
 \section*{AI Use Statement}
 In this work, the author used generative AI tools (Anthropic Claude, through an agentic assistant) for ideation (experiment design and literature search), coding (label generation, probe training and analysis scripts), analysis (interpreting results and making figures) and writing (drafting and editing this report). Generative AI tools were not used to produce the labels or model outputs studied here; these come from the studied models themselves, and the research direction and the final choices of claims and submissions were made by the author. The author has reviewed all AI-assisted work and takes responsibility for the final content of this paper.
 
-\begin{thebibliography}{12}
+\begin{thebibliography}{11}
 \bibitem{stefanik2026aimointerp}
 Michal {\v{S}}tef{\'{a}}nik, Philipp Mondorf, Andreas Waldis, Qianying Liu, Chuan Yang, Michal Spiegel, Josef Kucha{\v{r}}, Marek Kadl{\v{c}}{\'{\i}}k, Adam Vawda{-}Oomerjee, Chaoran Liu, Simon Frieder, Barbara Plank, Fazl Barez, and Pontus Stenetorp.
 \newblock {AIMO} Interpretability Challenge.
@@ -224,10 +281,86 @@ Kaixuan Huang, Jiacheng Guo, Zihao Li, et al.
 \end{thebibliography}
 
 \appendix
-\section{Additional details}\label{app:extra}
-\paragraph{Residual test, all cells.} Out-of-fold Pearson $r$ between predicted and actual residual (a model's solve rate minus its out-of-fold prediction from the other two models' solve rates), 102 problems; the three values per row are for Qwen's, Skywork's and DeepSeek's prompt states (last token, depth 0.6 to 0.8). Qwen3.5-4B: $-0.07$, $-0.10$, $0.01$; Skywork: $-0.04$, $0.12$, $0.02$; DeepSeek-8B: $0.38$, $0.42$, $0.15$ (\texttt{analyze\_cr.txt}).
+\section{Reproducibility and provenance}\label{app:prov}
+Labels, generations and all scripts (about USD 10 of rented GPU time in total) are at \url{https://github.com/byeolki/aimo-interp}, tag \texttt{neurips2026-camera-ready}. This tag is the canonical version of this paper's code and data. The supplementary archive on OpenReview is the anonymized snapshot of 2026-10-31 and predates the revision. Both nominated entries (\texttt{submissions/self-probe} and \texttt{-v2}, identical code) run the 34 official rows offline in 38\,s. The counterfactual rule's offline run on the 34 official rows (Table~\ref{tab:cf}) took 3072\,s on one RTX 5090. Table~\ref{tab:prov} maps each result to its source in the repository.
 
-\paragraph{Submission history.} v1 was first submitted as Codabench 964172 and v2 as 984768 (980278 was cancelled after hanging); both were resubmitted unchanged as 1003361 and 1003364 after the organizers' leaderboard reset of 2026-10-16. The black-box ablation entry is 1021767 (\texttt{docs/submissions.md}).
+\begin{table}[h]
+  \caption{Sources of the reported results. Paths are relative to the repository root; \texttt{E1} to \texttt{E4} are \texttt{experiments/01-layer-probe}, \texttt{02-self-labels}, \texttt{03-counterfactual} and \texttt{04-camera-ready}.}
+  \label{tab:prov}
+  \centering
+  \small
+  \begin{tabular}{ll}
+    \toprule
+    Result & Source \\
+    \midrule
+    Official rows (\texttt{train-main-v2} at \texttt{23791d9}) & \texttt{scripts/pin\_labels.py} \\
+    Figure~\ref{fig:depth}, shared probe & \texttt{E1/} \\
+    Tables~\ref{tab:probes}, \ref{tab:ablation}, Figure~\ref{fig:draws} (original run) & \texttt{E2/} \\
+    Table~\ref{tab:cf} & \texttt{E3/}, \texttt{E2/} \\
+    Tables~\ref{tab:cross} and~\ref{tab:boot}, residual test & \texttt{E4/analyze\_cr.txt} \\
+    Table~\ref{tab:reliability}, 8k-cap rates, never-solved share & \texttt{E4/label\_diagnostics.txt} \\
+    fp8 finished-answer check & \texttt{E4/label\_diagnostics.txt} \\
+    Sampling baseline ($r = 0.56$) & \texttt{E4/solve\_rate\_baselines.py} \\
+    Model-mean-only predictor ($r = 0.19$) & \texttt{E4/extra\_checks.txt} \\
+    Never-solved rows excluded & \texttt{E4/mps\_rerun/}, \texttt{E2/} \\
+    Feature and extraction checks & \texttt{E4/feature\_check.txt}, \\
+    & \texttt{E4/layerwise\_check.txt} \\
+    Codabench submissions & \texttt{docs/submissions.md} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
-\paragraph{Feature extraction and folds.} The original hidden-state features were not kept. The camera-ready analyses use re-extracted prompt states: Qwen3.5-4B with the stock forward pass on Apple MPS in bfloat16, Skywork and DeepSeek-8B layer by layer on CPU in float32 (checked against a full forward pass on Qwen3-0.6B, maximum relative error $4.5\times10^{-4}$, \texttt{layerwise\_check.txt}). The rerun's cross-validation folds differ from the original ones, most likely through platform-dependent tie ordering when problems are sorted into folds (not verified); we therefore keep the original numbers in Tables~\ref{tab:probes}, \ref{tab:ablation} and~\ref{tab:cf} and report rerun numbers only where stated.
+\paragraph{Dataset revision.} On 2026-10-15 the organizers added Skywork rows to the public training set (9 more labeled small-track rows, from 3 to 12). We use the earlier revision everywhere except the black-box entry of Section~\ref{sec:ablation}. That entry was fit at the end of October, after the update, so its Skywork head also saw the 9 newly labeled official Skywork rows (144 vs.\ 135 training rows). The augmented rows of the shared probe come from the organizers' \texttt{augmented-sample-math-agg} set.
+
+\paragraph{Submission history.} v1 was trained on 2026-10-06, before the organizers' leakage advice. It was first submitted as Codabench 964172 and v2 as 984768 (980278 was cancelled after hanging). Both were resubmitted unchanged as 1003361 (v1) and 1003364 (v2) after the organizers' leaderboard reset of 2026-10-16. The black-box ablation entry is \BBID.
+
+\section{Rerun features and solve-rate estimators}\label{app:rerun}
+\paragraph{Solve-rate estimators.} We use three estimators of solve-rate $r$. The $0.70$ to $0.74$ of Section~\ref{sec:solve} is the two-step ridge's out-of-fold $r$ on the 262 labeled pairs, pooled over models and averaged over seeds (last-token bands). Table~\ref{tab:ablation} pools all 306 pairs over models and seeds. Table~\ref{tab:cross} is per model on 102 problems.
+
+\paragraph{Feature extraction.} The original hidden-state features were not kept. Table~\ref{tab:cross}, Table~\ref{tab:boot}, the residual test and the never-solved analysis therefore use re-extracted prompt states. Qwen3.5-4B used the stock forward pass on Apple MPS in bfloat16. Skywork and DeepSeek-8B were extracted layer by layer on CPU in float32. This was checked against a full forward pass on Qwen3-0.6B, with a maximum relative error of $4.5\times10^{-4}$. As a sanity check, the feature means match the training means stored in the submitted heads to within 1\% (means only). The rerun gives the direct probe a solve-rate $r$ of 0.74 on the 262 labeled pairs (original 0.73) and a mixed accuracy of 0.575 (original 0.571).
+
+\paragraph{Folds.} The rerun's cross-validation folds differ from the original ones. The most likely cause is that the numpy version, and so the seeded permutation of problems into folds, differed (not verified). We therefore keep the original numbers in Tables~\ref{tab:probes}, \ref{tab:ablation} and~\ref{tab:cf} and report rerun numbers only where stated.
+
+\section{Residual test, all cells}\label{app:residual}
+The residual is a model's solve rate minus its out-of-fold prediction from the other two models' solve rates. Table~\ref{tab:residual} gives the out-of-fold Pearson $r$ between predicted and actual residual on 102 problems.
+
+\begin{table}[h]
+  \caption{Residual test. Rows: predicted model. Columns: whose prompt states (last token, depth 0.6 to 0.8). Bold: own states.}
+  \label{tab:residual}
+  \centering
+  \small
+  \begin{tabular}{lccc}
+    \toprule
+    predicted model & Qwen states & Skywork states & DeepSeek states \\
+    \midrule
+    Qwen3.5-4B & $\mathbf{-0.07}$ & $-0.10$ & $0.01$ \\
+    Skywork-OR1-Math-7B & $-0.04$ & $\mathbf{0.12}$ & $0.02$ \\
+    DeepSeek-R1-0528-Qwen3-8B & $0.38$ & $0.42$ & $\mathbf{0.15}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\section{Label reliability}\label{app:reliability}
+We split each pair's samples into two disjoint halves and built a label from each half (Table~\ref{tab:reliability}).
+
+\begin{table}[h]
+  \caption{Split-half label agreement (4 + 4 original and 3 + 3 per-variant samples, 500 random splits). The first three columns include borderline pairs that the full labels leave unlabeled. The last two are selected on the same samples. All use half the samples, so together they give only a rough range.}
+  \label{tab:reliability}
+  \centering
+  \small
+  \begin{tabular}{lccccc}
+    \toprule
+    & \multicolumn{3}{c}{all pairs labeled in both halves} & \multicolumn{2}{c}{rows scored in Table~\ref{tab:probes}} \\
+    \cmidrule(lr){2-4} \cmidrule(lr){5-6}
+    & all & both halves solve at least once & mixed problems & all & mixed problems \\
+    \midrule
+    agreement & 79\% & 76\% & 72\% & 90\% & 80\% \\
+    Cohen's $\kappa$ & 0.46 & 0.50 & 0.43 & 0.70 & 0.59 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Never-solved rows excluded}\label{app:neversolved}
+Excluding never-solved rows leaves 146 labels and 17 mixed problems (41 rows). With retrained probes on the rerun features, the majority scores 0.53. Direct probes score 0.54 to 0.61 across layer bands, and the best single layer scores 0.66, selected on these rows. The blend scores 0.45 to 0.56 and the two-step probe 0.38 to 0.54. The original features give at most 0.62, 0.61 and 0.57. One standard error on 41 rows in 17 problems is about 8 points or more. Excluding never-solved rows therefore does not reveal a clear robustness signal either, although a small one cannot be ruled out.
 \end{document}

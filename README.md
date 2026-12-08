@@ -29,19 +29,19 @@ organizers' leakage advice of 2026-10-09 (list in `data/excluded_problems.txt`).
 Prompt hidden states predict a model's solve rate (r = 0.70-0.74 pooled over models, 0.65-0.74 per
 model), but the other two models' solve rates predict it at least as well (r = 0.72-0.85), so most of
 that signal is shared problem difficulty. On our 8k-budget, rule-based labels they do not measurably
-predict robustness (report Section 4).
+predict robustness (report Section 5).
 
-Which script makes which part of the report:
+Which script makes which part of the report (the report's Appendix A has the full source table):
 
 | Report | Script | Output |
 |---|---|---|
 | Figure 1 | `experiments/01-layer-probe/analyze.py` | `experiments/01-layer-probe/cv.csv` |
 | Table 1 | `experiments/02-self-labels/analyze.py`, `analyze_v2.py` | `experiments/02-self-labels/noleak/` |
-| Table 2, bootstrap paragraph | `experiments/04-camera-ready/analyze_cr.py` | `experiments/04-camera-ready/analyze_cr.txt` |
+| Tables 2 and 4, residual test | `experiments/04-camera-ready/analyze_cr.py` | `experiments/04-camera-ready/analyze_cr.txt` |
 | Table 3 | `experiments/02-self-labels/ablation_whitebox_last.py`, `ablation_whitebox.py` | `experiments/02-self-labels/noleak/ablation_whitebox*.csv` |
-| Table 4 | `experiments/02-self-labels/counterfactual_rule.py`, `experiments/03-counterfactual/score.py` | `counterfactual_rule_noleak.txt`, `03-counterfactual/RESULTS.md` |
+| Table 5 | `experiments/02-self-labels/counterfactual_rule.py`, `experiments/03-counterfactual/score.py` | `counterfactual_rule_noleak.txt`, `03-counterfactual/RESULTS.md` |
 | Figure 2 | `experiments/02-self-labels/calibration.py` | `experiments/02-self-labels/noleak/calibration.txt` |
-| Section 3 label diagnostics | `experiments/04-camera-ready/label_diagnostics.py` | `label_diagnostics.txt` |
+| Section 4 label diagnostics, Appendix label reliability | `experiments/04-camera-ready/label_diagnostics.py` | `label_diagnostics.txt` |
 | r = 0.56, leave-one-problem-out regression | `experiments/04-camera-ready/solve_rate_baselines.py` | `solve_rate_baselines.txt` |
 
 The PDF is built from `report/main.tex` with `pdflatex` and the NeurIPS 2026 style file
